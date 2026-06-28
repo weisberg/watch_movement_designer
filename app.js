@@ -487,15 +487,61 @@
       const pa = sideProject(a.arbor, componentLayer(a.comp), metrics);
       const pb = sideProject(b.arbor, componentLayer(b.comp), metrics);
       const health = analysis.meshHealth.find((item) => item.id === mesh.id);
-      const good = health && Math.abs(health.error) <= state.meshTolerance && !health.layerMismatch;
-      ctx.strokeStyle = good ? 'rgba(74,222,128,.68)' : 'rgba(251,191,36,.65)';
+      const status = sideMeshHealthStatus(health);
+      const good = status.tone === 'good';
+      ctx.strokeStyle = status.stroke;
       ctx.lineWidth = good ? 2 : 1.6;
       ctx.setLineDash(good ? [] : [5, 5]);
       ctx.beginPath();
       ctx.moveTo(pa.x, pa.y);
       ctx.lineTo(pb.x, pb.y);
       ctx.stroke();
+      drawSideMeshBadge(pa, pb, status, metrics);
     }
+    ctx.restore();
+  }
+
+  function sideMeshHealthStatus(health) {
+    if (!health) return { tone: 'warn', label: 'unlinked', detail: '', stroke: 'rgba(251,191,36,.65)', fill: 'rgba(120,53,15,.90)', text: '#fef3c7' };
+    if (health.moduleMismatch) {
+      return { tone: 'bad', label: 'module', detail: `${cleanNumber(health.a.comp.module, 3)} vs ${cleanNumber(health.b.comp.module, 3)}`, stroke: 'rgba(251,113,133,.92)', fill: 'rgba(127,29,29,.92)', text: '#ffe4e6' };
+    }
+    if (health.layerMismatch) {
+      return { tone: 'warn', label: 'layer', detail: `L${componentLayer(health.a.comp)} vs L${componentLayer(health.b.comp)}`, stroke: 'rgba(251,191,36,.85)', fill: 'rgba(120,53,15,.90)', text: '#fef3c7' };
+    }
+    if (Math.abs(health.error) <= state.meshTolerance) {
+      return { tone: 'good', label: 'OK', detail: `${cleanNumber(health.error, 3)} mm`, stroke: 'rgba(74,222,128,.72)', fill: 'rgba(22,101,52,.92)', text: '#dcfce7' };
+    }
+    const tooClose = health.error < 0;
+    return {
+      tone: tooClose ? 'bad' : 'warn',
+      label: tooClose ? 'too close' : 'gap',
+      detail: `${signedNumber(health.error, 3)} mm`,
+      stroke: tooClose ? 'rgba(251,113,133,.92)' : 'rgba(251,191,36,.85)',
+      fill: tooClose ? 'rgba(127,29,29,.92)' : 'rgba(120,53,15,.90)',
+      text: tooClose ? '#ffe4e6' : '#fef3c7',
+    };
+  }
+
+  function drawSideMeshBadge(pa, pb, status, metrics) {
+    const midX = (pa.x + pb.x) / 2;
+    const midY = (pa.y + pb.y) / 2;
+    const text = `${status.label}${status.detail ? ` ${status.detail}` : ''}`;
+    ctx.save();
+    ctx.font = '10.5px Inter, system-ui';
+    const width = Math.min(metrics.w - 28, Math.max(46, ctx.measureText(text).width + 14));
+    const x = clamp(midX - width / 2, 14, metrics.w - width - 14);
+    const y = clamp(midY - 12, 54, metrics.h - 34);
+    roundedRect(ctx, x, y, width, 21, 10);
+    ctx.fillStyle = status.fill;
+    ctx.fill();
+    ctx.strokeStyle = status.stroke;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = status.text;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + width / 2, y + 10.5);
     ctx.restore();
   }
 
