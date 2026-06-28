@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Watch Movement Gearbox Designer</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div>
+          <h1>Watch Movement Gearbox Designer</h1>
+          <p>Lay out wheel trains by clicking, dragging, meshing, and simulating gears on a movement plate.</p>
+        </div>
+        <div class="top-actions">
+          <button id="btnExportPng" class="secondary">Export PNG</button>
+          <button id="btnCopyJson" class="secondary">Copy JSON</button>
+          <button id="btnImportJson" class="secondary">Import JSON</button>
+          <button id="btnReset" class="danger">Reset</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <aside class="left-panel panel">
+          <section>
+            <h2>Tools</h2>
+            <div class="tool-grid">
+              <button class="tool active" data-tool="select" title="Select and move arbors; hold Shift while dragging to snap to a nearby gear">Select / move</button>
+              <button class="tool" data-tool="wheel" title="Click the plate to add a wheel">Add wheel</button>
+              <button class="tool" data-tool="pinion" title="Click the plate to add a pinion">Add pinion</button>
+              <button class="tool" data-tool="compound" title="Click the plate to add a coaxial wheel + pinion arbor">Add compound</button>
+              <button class="tool" data-tool="mesh" title="Click two gear components to mesh them">Mesh pair</button>
+              <button class="tool" data-tool="measure" title="Click two arbors to measure center distance">Measure</button>
+            </div>
+          </section>
+
+          <section class="hint-card">
+            <h2>Fast workflow</h2>
+            <ol>
+              <li>Add a driving barrel wheel.</li>
+              <li>Add compound arbors for the train.</li>
+              <li>Use <strong>Mesh pair</strong>, then click two components.</li>
+              <li>Drag arbors; enabled snapping keeps pitch circles tangent.</li>
+              <li>Run simulation and inspect ratio/errors.</li>
+            </ol>
+          </section>
+
+          <section>
+            <h2>Plate</h2>
+            <label class="row-label">Width <span id="plateWidthVal"></span></label>
+            <input id="plateWidth" type="range" min="24" max="55" step="1" />
+            <label class="row-label">Height <span id="plateHeightVal"></span></label>
+            <input id="plateHeight" type="range" min="24" max="55" step="1" />
+            <label class="row-label">Grid spacing <span id="gridVal"></span></label>
+            <input id="gridSpacing" type="range" min="0.25" max="2" step="0.25" />
+            <label class="check"><input id="showGrid" type="checkbox" checked /> Show grid</label>
+            <label class="check"><input id="showPitch" type="checkbox" checked /> Show pitch circles</label>
+            <label class="check"><input id="showClearance" type="checkbox" checked /> Show clearance warnings</label>
+          </section>
+
+          <section>
+            <h2>Meshing</h2>
+            <label class="check"><input id="snapOnMesh" type="checkbox" checked /> Snap newly meshed gears</label>
+            <label class="check"><input id="liveSnap" type="checkbox" checked /> Snap while dragging</label>
+            <label class="row-label">Mesh tolerance <span id="tolVal"></span></label>
+            <input id="meshTolerance" type="range" min="0.01" max="0.25" step="0.01" />
+            <button id="btnAutoSnap" class="wide secondary">Snap selected to its meshes</button>
+            <button id="btnClearMeshes" class="wide secondary">Clear all meshes</button>
+          </section>
+        </aside>
+
+        <section class="canvas-wrap">
+          <div class="canvas-toolbar">
+            <div id="statusLine" class="status">Ready.</div>
+            <div class="sim-controls">
+              <div class="view-toggle" aria-label="Canvas view">
+                <button class="view-button active" data-view="top" type="button">Top down</button>
+                <button class="view-button" data-view="side3d" type="button">3D side</button>
+              </div>
+              <div class="side-drag-toggle" aria-label="3D drag mode">
+                <span>3D drag</span>
+                <button class="side-drag-button active" data-side-drag="layer" type="button">Layer</button>
+                <button class="side-drag-button" data-side-drag="depth" type="button">Depth</button>
+              </div>
+              <label class="inline-field">Drive RPM <input id="driveRpm" type="number" value="1" step="0.1" /></label>
+              <button id="btnSetDrive" class="secondary">Set selected as drive</button>
+              <button id="btnSimulate" class="primary">Start simulation</button>
+            </div>
+          </div>
+          <canvas id="gearCanvas" width="1200" height="820"></canvas>
+          <div id="sideHudOverlay" class="side-hud-overlay hidden" aria-label="3D adjust controls">
+            <div class="side-hud-title">3D adjust</div>
+            <div class="side-hud-row"><span>X</span><b id="sideHudX">—</b><button data-side-hud-action="xDown" type="button">-</button><button data-side-hud-action="xUp" type="button">+</button></div>
+            <div class="side-hud-row"><span>Y</span><b id="sideHudY">—</b><button data-side-hud-action="yDown" type="button">-</button><button data-side-hud-action="yUp" type="button">+</button></div>
+            <div class="side-hud-row"><span>L</span><b id="sideHudLayer">—</b><button data-side-hud-action="layerDown" type="button">-</button><button data-side-hud-action="layerUp" type="button">+</button></div>
+            <div class="side-hud-row side-hud-gear"><span>T</span><b id="sideHudTeeth">—</b><button data-side-hud-action="teethDown" type="button">-</button><button data-side-hud-action="teethUp" type="button">+</button></div>
+            <button data-side-hud-action="fitTeeth" class="side-hud-fit" type="button">Fit teeth</button>
+          </div>
+          <div class="canvas-footer">
+            <span>Units are approximate millimeters. Pitch diameter = teeth × module.</span>
+            <span id="cursorReadout">x: —, y: —</span>
+          </div>
+        </section>
+
+        <aside class="right-panel panel">
+          <section>
+            <h2>Selected component</h2>
+            <div id="selectionEmpty" class="empty-state">Click an arbor or gear component on the plate.</div>
+            <div id="selectionEditor" class="selection-editor hidden">
+              <div class="field-row two">
+                <label>Arbor name<input id="arborName" type="text" /></label>
+                <label>Component<select id="componentSelect"></select></label>
+              </div>
+              <div class="field-row two">
+                <label>X mm<input id="arborX" type="number" step="0.05" /></label>
+                <label>Y mm<input id="arborY" type="number" step="0.05" /></label>
+              </div>
+              <div class="field-row two">
+                <div class="field-control">
+                  <span class="field-label">Teeth</span>
+                  <div class="step-input">
+                    <button id="btnTeethDown" type="button" class="stepper" title="Reduce tooth count">-</button>
+                    <input id="componentTeeth" type="number" min="6" max="180" aria-label="Teeth" />
+                    <button id="btnTeethUp" type="button" class="stepper" title="Increase tooth count">+</button>
+                  </div>
+                </div>
+                <label>Module<input id="componentModule" type="number" min="0.04" max="0.5" step="0.01" /></label>
+              </div>
+              <div class="button-row compact">
+                <button id="btnFitTeeth" type="button" class="secondary">Fit nearest</button>
+              </div>
+              <div class="field-row two">
+                <label>Layer<select id="componentLayer"><option value="0">0 lower</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5 upper</option></select></label>
+                <label>Type<select id="componentType"><option value="wheel">Wheel</option><option value="pinion">Pinion</option></select></label>
+              </div>
+              <div class="field-row two">
+                <label>Color<input id="componentColor" type="color" /></label>
+                <label class="check compact"><input id="arborLocked" type="checkbox" /> Lock arbor</label>
+              </div>
+              <div class="metrics" id="componentMetrics"></div>
+              <div class="compatibility-panel" id="compatibilityPanel"></div>
+              <div class="button-row">
+                <button id="btnAddCoaxial" class="secondary">Add coaxial pinion</button>
+                <button id="btnFlipLayers" class="secondary">Flip gears</button>
+                <button id="btnDuplicate" class="secondary">Duplicate</button>
+                <button id="btnDeleteComponent" class="danger">Delete component</button>
+                <button id="btnDeleteArbor" class="danger">Delete arbor</button>
+              </div>
+            </div>
+          </section>
+
+          <section>
+            <h2>Gear train analysis</h2>
+            <div id="analysisPanel" class="analysis"></div>
+          </section>
+
+          <section>
+            <h2>Saved designs</h2>
+            <div class="field-row">
+              <label>Design name<input id="designName" type="text" placeholder="e.g., 3/4 bridge train v1" /></label>
+            </div>
+            <div class="button-row">
+              <button id="btnSave" class="secondary">Save</button>
+              <button id="btnLoad" class="secondary">Load</button>
+              <button id="btnDeleteSave" class="danger">Delete</button>
+            </div>
+            <select id="savedDesigns" size="5"></select>
+          </section>
+
+          <section>
+            <h2>Design notes</h2>
+            <textarea id="notes" placeholder="Record intent, constraints, train purpose, bridge layout, escapement target, etc."></textarea>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <dialog id="jsonDialog">
+      <form method="dialog" class="dialog-card">
+        <h2>Import design JSON</h2>
+        <textarea id="jsonInput" spellcheck="false"></textarea>
+        <div class="dialog-actions">
+          <button value="cancel" class="secondary">Cancel</button>
+          <button id="btnConfirmImport" value="default" class="primary">Import</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script src="app.js"></script>
+  </body>
+</html>
